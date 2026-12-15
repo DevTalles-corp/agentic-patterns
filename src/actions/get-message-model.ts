@@ -8,6 +8,7 @@ import { createTracer, model } from '../helpers/index.js';
 
 // Función básica para verificar si el modelo está funcionando
 export async function getMessageFromModel() {
+  console.log('Conectado con el modelo', model.modelId.green);
   const { text, usage } = await generateText({
     model,
     prompt: 'Responde solamente con: "OK, todo listo!"',
