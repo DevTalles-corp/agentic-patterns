@@ -125,14 +125,47 @@ async function withoutReflection() {
 // ---------------------------------------------------------------------------
 
 // TODO: Schema
+const naiveVerdicSchema = z.object({
+  isGoodEnough: z.boolean().describe("¿El texto esta listo para entregar?"),
+  comment: z.string().describe("Comentario breve sobre la calidad"),
+});
 
 async function naiveReflection() {
   console.log("\n═══ B) REFLEXIÓN INGENUA (sin criterios) ═══\n".blue);
-  const tracer = createTracer("naive-reflection");
+  const tracer = createTracer("naive-reflection (reflexion ingenua)");
 
   // TODO:
+  const { text: draft } = await generateText({
+    model,
+    prompt: TASK,
+    onStepEnd: tracer.onStepFinish,
+  });
 
-  return { ...tracer.summary() }; // score
+  // La auto-evaluacion: sin rubrica, sin criterios, sin nada
+  const { output: verdict } = await generateText({
+    model,
+    output: Output.object({
+      schema: naiveVerdicSchema,
+    }),
+    prompt: `TEXTO: \n ${draft}`,
+    onStepEnd: tracer.onStepFinish,
+  });
+
+  console.log("Informe: ".blue);
+  console.log(
+    `Veredicto del model: ${verdict.isGoodEnough ? "✅ Esta listo" : "⚠️ Necesita cambios"}`,
+  );
+  console.log(`   Comentario: ${verdict.comment}`);
+
+  console.log("   REALIDAD: (auditoria programatica".blue);
+  const score = printAudit(auditBriefing(draft));
+
+  console.log(
+    "\n ⚠️ Compara el veredicto del model con la auditoria.".yellow +
+      "\n    Esta brecha es la razon de ser de la rubrica \n",
+  );
+
+  return { ...tracer.summary(), score }; // score
 }
 
 // ---------------------------------------------------------------------------
@@ -156,13 +189,13 @@ async function reflectionWithRubric() {
 
 export async function reflectionMain() {
   const a = await withoutReflection();
-  //   const b = await naiveReflection();
+  const b = await naiveReflection();
   //   const c = await reflectionWithRubric();
 
   console.log("\n═══ COMPARATIVA ═══\n".blue);
   console.table({
     "Sin reflexión": a,
-    //     'Reflexión ingenua': b,
+    "Reflexión ingenua": b,
     //     'Reflexión con rúbrica': c,
   });
 
