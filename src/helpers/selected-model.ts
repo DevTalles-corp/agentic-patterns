@@ -41,6 +41,7 @@ import { ollama } from "ollama-ai-provider-v2";
 // export const model = google("gemini-3.8-flash");
 
 // Ollama:
-export const model = ollama("gpt-oss:20b"); // Latest working model - local
+// export const model = ollama("gpt-oss:20b"); // Latest working model - local
+export const model = ollama("llama3.2"); // Small working model for local
 // export const model = ollama("qwen3.5");
 // export const model = ollama('gpt-oss');
