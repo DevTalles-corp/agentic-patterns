@@ -107,9 +107,17 @@ async function withoutReflection() {
   console.log("\n═══ A) SIN REFLEXIÓN ═══\n".blue);
   const tracer = createTracer("sin-reflexión");
 
-  // TODO:
+  const { text } = await generateText({
+    model,
+    prompt: TASK,
+    onStepEnd: tracer.onStepFinish,
+  });
 
-  return { ...tracer.summary() }; // score
+  console.log(text.green);
+  console.log("\n Auditoria: \n");
+  const score = printAudit(auditBriefing(text));
+
+  return { ...tracer.summary(), score }; // score
 }
 
 // ---------------------------------------------------------------------------
