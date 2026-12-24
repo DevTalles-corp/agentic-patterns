@@ -124,7 +124,7 @@ async function withoutReflection() {
 // B) REFLEXIÓN INGENUA — el modelo se pregunta "¿está bien?"
 // ---------------------------------------------------------------------------
 
-// TODO: Schema
+// Schema
 const naiveVerdicSchema = z.object({
   isGoodEnough: z.boolean().describe("¿El texto esta listo para entregar?"),
   comment: z.string().describe("Comentario breve sobre la calidad"),
@@ -134,7 +134,6 @@ async function naiveReflection() {
   console.log("\n═══ B) REFLEXIÓN INGENUA (sin criterios) ═══\n".blue);
   const tracer = createTracer("naive-reflection (reflexion ingenua)");
 
-  // TODO:
   const { text: draft } = await generateText({
     model,
     prompt: TASK,
@@ -172,13 +171,65 @@ async function naiveReflection() {
 // C) REFLEXIÓN CON RÚBRICA — criterios explícitos e iteración
 // ---------------------------------------------------------------------------
 
-// TODO: Schema crítico
+// Schema crítico
+const criticSchema = z.object({
+  missing: z
+    .array(z.string())
+    .describe("Requisitos NO cumplidos, citando el numero de cada uno."),
+  isComplete: z
+    .boolean()
+    .describe("true solo si TODOS los requisitos se cumplen"),
+});
+
+// Circuit Breaker
+const MAX_ITERATIONS = 3;
 
 async function reflectionWithRubric() {
   console.log("\n═══ C) REFLEXIÓN CON RÚBRICA ═══\n".blue);
   const tracer = createTracer("con-rúbrica-reflexión");
 
-  // TODO:
+  let draft = "";
+  let iteration = 0;
+
+  const { text: firstDraft } = await generateText({
+    model,
+    prompt: TASK,
+    onStepEnd: tracer.onStepFinish,
+  });
+
+  draft = firstDraft;
+
+  while (iteration < MAX_ITERATIONS) {
+    iteration++;
+    console.log(`\n --- Iteracion ${iteration} --- \n`.blue);
+
+    const { output: critique } = await generateText({
+      model,
+      output: Output.object({
+        schema: criticSchema,
+      }),
+      prompt:
+        `REQUISITOS: \n ` +
+        REQUIREMENTS.map(
+          (requirement, iterationIndex) =>
+            `${iterationIndex + 1}. ${requirement}`,
+        ).join("\n") +
+        `\n\nTEXTO A REVISAR: \n ${draft}`,
+      instructions:
+        "Eres un revisor estricto. Verifica el texto UNO POR UNO contra " +
+        "cada requisito de la lista. No asumas que algo esta cumplido" +
+        "buscalo literalmente en el texto. Es mejor marcar de mas que de menos.",
+      onStepEnd: tracer.onStepFinish,
+    });
+
+    if (critique.isComplete) {
+      console.log("  El revisor no encuentra faltantes.".green);
+      break;
+    }
+
+    console.log("   Faltantes detectados: ".yellow);
+    critique.missing.forEach((item) => console.log(`   - ${item}`));
+  }
 
   return { ...tracer.summary() }; // score e iteraciones
 }
@@ -188,15 +239,15 @@ async function reflectionWithRubric() {
 // ---------------------------------------------------------------------------
 
 export async function reflectionMain() {
-  const a = await withoutReflection();
-  const b = await naiveReflection();
-  //   const c = await reflectionWithRubric();
+  //   const a = await withoutReflection();
+  //   const b = await naiveReflection();
+  const c = await reflectionWithRubric();
 
   console.log("\n═══ COMPARATIVA ═══\n".blue);
   console.table({
-    "Sin reflexión": a,
-    "Reflexión ingenua": b,
-    //     'Reflexión con rúbrica': c,
+    // "Sin reflexión": a,
+    // "Reflexión ingenua": b,
+    "Reflexión con rúbrica": c,
   });
 
   console.log(
