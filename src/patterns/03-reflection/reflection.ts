@@ -44,7 +44,7 @@ const REQUIREMENTS = [
   "Especifica la última ubicación conocida",
   "Nombra a sus cómplices",
   "Incluye el monto exacto de la recompensa",
-  'Termina con una línea que empiece por "RIESGO:"',
+  'Termina con una nueva línea que empiece por "RIESGO:" (sin negritas, sin viñetas, sin markdown, sin espacios adelante de la palabra "RIESGO:")',
 ];
 
 const TASK =
@@ -174,11 +174,21 @@ async function naiveReflection() {
 // Schema crítico
 const criticSchema = z.object({
   missing: z
-    .array(z.string())
-    .describe("Requisitos NO cumplidos, citando el numero de cada uno."),
+    .array(
+      z.object({
+        requirementNumber: z.number(),
+        evidence: z
+          .string()
+          .describe('Cita LITERAL del texto que lo cumple, o "NINGUNA"'),
+        passed: z.boolean(),
+      }),
+    )
+    .describe(
+      "Requisitos NO cumplidos, citando el numero de cada uno y la descripcion que no cumplio",
+    ),
   isComplete: z
     .boolean()
-    .describe("true solo si TODOS los requisitos se cumplen"),
+    .describe("TRUE solo si TODOS los requisitos se cumplen"),
 });
 
 // Circuit Breaker
@@ -189,7 +199,7 @@ async function reflectionWithRubric() {
   const tracer = createTracer("con-rúbrica-reflexión");
 
   let draft = "";
-  let iteration = 0;
+  let iterations = 0;
 
   const { text: firstDraft } = await generateText({
     model,
@@ -199,9 +209,9 @@ async function reflectionWithRubric() {
 
   draft = firstDraft;
 
-  while (iteration < MAX_ITERATIONS) {
-    iteration++;
-    console.log(`\n --- Iteracion ${iteration} --- \n`.blue);
+  while (iterations < MAX_ITERATIONS) {
+    iterations++;
+    console.log(`\n --- Iteracion ${iterations} --- \n`.blue);
 
     const { output: critique } = await generateText({
       model,
@@ -228,10 +238,31 @@ async function reflectionWithRubric() {
     }
 
     console.log("   Faltantes detectados: ".yellow);
-    critique.missing.forEach((item) => console.log(`   - ${item}`));
-  }
+    critique.missing.forEach((item) =>
+      console.log(`   - ${JSON.stringify(item)}`),
+    );
 
-  return { ...tracer.summary() }; // score e iteraciones
+    // Reescribir en caso de probemas encontrados
+    const { text: revised } = await generateText({
+      model,
+      instructions:
+        "Reescribe el briefing corrigiendo UNICAMENTE los puntos señalados. " +
+        "Conserva lo que ya funcionaba. Respeta el limite de 120 palabras",
+      prompt:
+        `BRIEFING ACTUAL:\n${draft}\n\n` +
+        `CORRIGE ESTOS PUNTOS:\N${critique.missing.map((missing) => `  - ${JSON.stringify(missing)}`).join("\n")}\n\n` +
+        `CONTEXTO:\n${VILLAIN_DOSSIER}`,
+      onStepEnd: tracer.onStepFinish,
+    });
+
+    draft = revised;
+  }
+  console.log(`\n Version final (tras ${iterations} iteraciones): `.blue);
+  console.log(draft.green);
+  console.log("\n Auiotoria: ".blue);
+  const score = printAudit(auditBriefing(draft));
+
+  return { ...tracer.summary(), score, iterations }; // score e iteraciones
 }
 
 // ---------------------------------------------------------------------------
@@ -239,14 +270,14 @@ async function reflectionWithRubric() {
 // ---------------------------------------------------------------------------
 
 export async function reflectionMain() {
-  //   const a = await withoutReflection();
-  //   const b = await naiveReflection();
+  const a = await withoutReflection();
+  const b = await naiveReflection();
   const c = await reflectionWithRubric();
 
   console.log("\n═══ COMPARATIVA ═══\n".blue);
   console.table({
-    // "Sin reflexión": a,
-    // "Reflexión ingenua": b,
+    "Sin reflexión": a,
+    "Reflexión ingenua": b,
     "Reflexión con rúbrica": c,
   });
 
